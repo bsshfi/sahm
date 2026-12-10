@@ -1,0 +1,13 @@
+{
+  "android": {
+    "minBuild": 0,
+    "latestBuild": 101,
+    "title": "فيه تحديث جديد 🎉",
+    "message": "فيه نسخة أحدث من سهم | SAHM ✨ حدّثها عشان توصلك آخر الإضافات.",
+    "url": "https://github.com/bsshfi/sahm/releases/download/android-test/sahm-test.apk"
+  },
+  "play": {
+    "minBuild": 0,
+    "latestBuild": 0
+  }
+}
