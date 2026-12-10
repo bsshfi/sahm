@@ -1,0 +1,442 @@
+// مواقعي المفضلة — احفظ موقعي، أضف إحداثيات، القائمة، التفاصيل (نفس #pFav و dlgAdd و dlgPlace في الويب)
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core.dart';
+import '../main.dart' show Shell;
+import '../sense.dart';
+import '../theme.dart';
+
+class FavView extends StatefulWidget {
+  const FavView({super.key});
+
+  /// نافذة «أضف مكاناً» — من «احفظ موقعي» (here) تجمع قراءات GPS وتحسب المتوسط مثل الويب
+  static Future<void> openAdd(BuildContext context, {bool here = false}) async {
+    if (here && sense.pos == null) {
+      toast(context, app.L('waitGps'));
+      return;
+    }
+    final name = TextEditingController(), coord = TextEditingController();
+    final at = app.stamp();
+    var cat = 'pin';
+    String err = '';
+    List<Fix>? buf = here ? [sense.pos!] : null;
+    var edited = false;
+    void Function()? refresh;
+    void onFix() {
+      if (buf == null || edited) return;
+      final f = sense.pos;
+      if (f != null && f.acc <= 40 && (buf.isEmpty || buf.last.t != f.t)) buf.add(f);
+      refresh?.call();
+    }
+
+    sense.addListener(onFix);
+    await openSheet(context, (c) {
+      return StatefulBuilder(builder: (c, set) {
+        refresh = () {
+          if (c.mounted) set(() {});
+        };
+        final p = pal(c);
+        ({double lat, double lon, int n, double acc, double? alt})? avg;
+        if (buf != null && !edited && buf.isNotEmpty) {
+          final b = buf.length > 30 ? buf.sublist(buf.length - 30) : buf;
+          avg = Sense.avgFix(b);
+          final txt = '${avg.lat.toStringAsFixed(6)}, ${avg.lon.toStringAsFixed(6)}';
+          if (coord.text != txt) coord.text = txt;
+        }
+        final lk = app.parseLink(coord.text);
+        if (lk != null && (lk.name ?? '').isNotEmpty && name.text.trim().isEmpty) name.text = lk.name!;
+        final cc = lk != null ? (lat: lk.lat, lon: lk.lon) : app.parseCoord(coord.text);
+        // مؤشر جاهزية الحفظ: أحمر · برتقالي · أخضر (نفس showAvg)
+        Widget? avgBox;
+        if (avg != null) {
+          final now = sense.pos?.acc ?? 99, n = avg.n, cq = sense.compassQ().$1;
+          final gpsOK = (n >= 5 && now <= 6) || (n >= 10 && now <= 10) || (n >= 20 && now <= 15);
+          final lvl = gpsOK && cq >= 3 ? 'g' : gpsOK ? 'c' : (n >= 2 && now <= 20) ? 'o' : 'r';
+          final col = lvl == 'g' ? (p.red ? p.good : const Color(0xFF2F9A68)) : lvl == 'r' ? p.bad : p.ok;
+          final ic = {'g': '🟢', 'c': '🟠', 'o': '🟠', 'r': '🔴'}[lvl]!;
+          avgBox = Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: col.withValues(alpha: .1), border: Border.all(color: col), borderRadius: BorderRadius.circular(12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('$ic ${app.L({'g': 'sGreen', 'c': 'sComp', 'o': 'sOrange', 'r': 'sRed'}[lvl]!)}', style: ts(14, w: FontWeight.w700, c: col)),
+              Text(app.L('sInfo', [n, now.round()]), style: ts(12.5, c: col)),
+            ]),
+          );
+        }
+        InputDecoration deco([String? hint]) => InputDecoration(
+              hintText: hint,
+              hintStyle: ts(15, c: p.faint),
+              filled: true,
+              fillColor: p.panel,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.line)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.line)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.arr)),
+            );
+        Widget lbl(String t) => Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(t, style: ts(13, w: FontWeight.w600, c: p.dim)));
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(app.L('addTitle'), textAlign: TextAlign.center, style: ts(19, w: FontWeight.w700, c: p.fg)),
+          lbl(app.L('name')),
+          TextField(controller: name, style: ts(15, c: p.fg), decoration: deco(app.L('namePh'))),
+          Row(children: [
+            Expanded(child: lbl(app.L('coordsLbl'))),
+            TextButton(
+              onPressed: () async {
+                final v = (await Clipboard.getData('text/plain'))?.text;
+                if (v == null || v.trim().isEmpty) {
+                  if (c.mounted) toast(c, app.L('pasteFail'));
+                  return;
+                }
+                edited = true;
+                coord.text = v.trim();
+                final mm = RegExp(r'📍\s*(.+?)(?=\s*[\r\n]|\s*-?\d{1,3}\.\d{3}|$)').firstMatch(v);
+                if (mm != null && name.text.trim().isEmpty) name.text = mm[1]!.trim();
+                set(() {});
+              },
+              child: Text(app.L('paste'), style: ts(13.5, w: FontWeight.w600, c: p.accent)),
+            ),
+          ]),
+          TextField(
+            controller: coord,
+            textDirection: TextDirection.ltr,
+            style: ts(15, c: p.fg, num: true),
+            decoration: deco('24.8860, 46.6484'),
+            onChanged: (v) {
+              edited = true;
+              final mm = RegExp(r'📍\s*(.+?)(?=\s*[\r\n]|\s*-?\d{1,3}\.\d{3}|$)').firstMatch(v);
+              if (mm != null && name.text.trim().isEmpty) name.text = mm[1]!.trim();
+              set(() {});
+            },
+          ),
+          if (avgBox != null && !edited) avgBox,
+          if (cc != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('✓ ${cc.lat.toStringAsFixed(6)}, ${cc.lon.toStringAsFixed(6)}',
+                  textDirection: TextDirection.ltr, textAlign: TextAlign.left, style: ts(13, c: p.red ? p.good : const Color(0xFF2F9A68), num: true)),
+            ),
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(app.L('accepts'), style: ts(12, c: p.dim, h: 1.5))),
+          lbl(app.L('catLbl')),
+          CatPicker(value: cat, onChanged: (v) => set(() => cat = v)),
+          lbl(app.L('dateTime')),
+          Row(children: [
+            Text(app.showAt(at), style: ts(14.5, w: FontWeight.w500, c: p.fg)),
+            const SizedBox(width: 8),
+            Text(app.L('auto'), style: ts(12.5, c: p.dim)),
+          ]),
+          if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err, style: ts(13, c: p.bad, h: 1.5))),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: LinkBtn(app.L('save'), primary: true, onTap: () {
+                if (cc == null) {
+                  set(() => err = RegExp(r'goo\.gl|maps\.app', caseSensitive: false).hasMatch(coord.text) ? app.L('errShort') : app.L('errBad'));
+                  return;
+                }
+                final alt = avg != null && !edited ? avg.alt : null;
+                app.addPlace(name.text.trim(), cc.lat, cc.lon, at: at, alt: alt, cat: cat);
+                Navigator.pop(c);
+                if (Shell.tab.value != 'fav') Shell.tab.value = 'fav';
+              }),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: LinkBtn(app.L('cancel'), inSheet: true, onTap: () => Navigator.pop(c))),
+          ]),
+        ]);
+      });
+    });
+    sense.removeListener(onFix);
+  }
+
+  /// تفاصيل المكان: الاسم، الإحداثيات، التاريخ، الارتفاع، التصنيف، توجّه/مشاركة/نسخ/حذف
+  static Future<void> openPlace(BuildContext context, Place pl) async {
+    final name = TextEditingController(text: pl.name);
+    var cat = pl.cat ?? 'pin';
+    var sure = false;
+    Timer? sureT;
+    await openSheet(context, (c) {
+      return StatefulBuilder(builder: (c, set) {
+        final p = pal(c);
+        Widget kv(String k, String v) => Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(k, style: ts(12.5, c: p.dim)),
+                Text(v, textDirection: k == app.L('coordsK') ? TextDirection.ltr : null, style: ts(15, w: FontWeight.w600, c: p.fg)),
+              ]),
+            );
+        Widget btn(String t, VoidCallback on, {bool primary = false, bool danger = false}) => Expanded(
+              child: GestureDetector(
+                onTap: on,
+                child: Container(
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: primary ? p.arr : danger ? p.bad.withValues(alpha: .08) : p.panel,
+                    border: Border.all(color: primary ? p.arr : danger ? p.bad.withValues(alpha: .45) : p.line),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(t, style: ts(14.5, w: FontWeight.w600, c: primary ? Colors.white : danger ? p.bad : p.fg)),
+                ),
+              ),
+            );
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(app.L('details'), textAlign: TextAlign.center, style: ts(19, w: FontWeight.w700, c: p.fg)),
+          Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(app.L('name'), style: ts(13, w: FontWeight.w600, c: p.dim))),
+          TextField(
+            controller: name,
+            style: ts(15, c: p.fg),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: p.panel,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.line)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.arr)),
+            ),
+          ),
+          kv(app.L('coordsK'), app.fmtLL(pl.lat, pl.lon)),
+          kv(app.L('dateTime'), app.showAt(pl.at).isEmpty ? '--' : app.showAt(pl.at)),
+          kv(app.L('altitude'), pl.alt != null ? '${pl.alt!.round()} m' : '--'),
+          Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(app.L('catLbl'), style: ts(12.5, c: p.dim))),
+          CatPicker(value: cat, onChanged: (v) => set(() => cat = v)),
+          const SizedBox(height: 14),
+          Row(children: [
+            btn(app.L('go'), () {
+              Navigator.pop(c);
+              app.cur = pl.id;
+              app.save();
+              Shell.tab.value = 'home';
+            }, primary: true),
+            const SizedBox(width: 8),
+            btn(app.L('sharePlace'), () => sharePlace(pl)),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            btn(app.L('copy'), () {
+              app.copy(app.fmtLL(pl.lat, pl.lon));
+              toast(c, app.L('copied'));
+            }),
+            const SizedBox(width: 8),
+            btn(sure ? app.L('sure') : app.L('del'), () {
+              if (!sure) {
+                set(() => sure = true);
+                sureT?.cancel();
+                sureT = Timer(const Duration(seconds: 3), () {
+                  if (c.mounted) set(() => sure = false);
+                });
+                return;
+              }
+              app.places.removeWhere((x) => x.id == pl.id);
+              if (app.cur == pl.id) app.cur = null;
+              app.save();
+              Navigator.pop(c);
+            }, danger: true),
+          ]),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              child: LinkBtn(app.L('save'), primary: true, onTap: () {
+                final n = name.text.trim();
+                if (n.isNotEmpty) pl.name = n;
+                pl.cat = cat == 'pin' ? null : cat;
+                app.save();
+                toast(c, app.L('renamed'));
+                Navigator.pop(c);
+              }),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: LinkBtn(app.L('close'), inSheet: true, onTap: () => Navigator.pop(c))),
+          ]),
+        ]);
+      });
+    });
+    sureT?.cancel();
+  }
+
+  /// مشاركة المكان كنص: يوصل بالرسائل بدون إنترنت، ويلصق مباشرة في «أضف إحداثيات»
+  static Future<void> sharePlace(Place p) async {
+    final text = app.L('shareLink', [p.name, '${p.lat.toStringAsFixed(6)}, ${p.lon.toStringAsFixed(6)}', app.linkOf(p.lat, p.lon, p.name)]);
+    try {
+      await SharePlus.instance.share(ShareParams(text: text));
+    } catch (_) {
+      app.copy(text);
+    }
+  }
+
+  @override
+  State<FavView> createState() => _FavViewState();
+}
+
+class _FavViewState extends State<FavView> {
+  String catFilt = 'all';
+
+  List<Place> _sorted() {
+    final a = List<Place>.from(app.places);
+    final pos = sense.pos;
+    if (app.cfg.sort == 'near' && pos != null) {
+      a.sort((x, y) => distance(pos.lat, pos.lon, x.lat, x.lon).compareTo(distance(pos.lat, pos.lon, y.lat, y.lon)));
+    } else {
+      final r = a.reversed.toList();
+      r.sort((x, y) => (y.at ?? '').compareTo(x.at ?? ''));
+      return r;
+    }
+    return a;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    final pos = sense.pos;
+    final used = {for (final x in app.places) x.cat ?? 'pin'};
+    final list = _sorted().where((x) => catFilt == 'all' || (x.cat ?? 'pin') == catFilt).toList();
+    Widget big(String e, String t, VoidCallback on, {bool primary = false}) => Expanded(
+          child: GestureDetector(
+            onTap: on,
+            child: Container(
+              height: 50,
+              decoration: BoxDecoration(
+                gradient: primary ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: p.red ? [p.arr, p.arr2] : const [arrowHi, arrow]) : null,
+                color: primary ? null : p.panel,
+                border: Border.all(color: primary ? Colors.transparent : p.line),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [BoxShadow(color: primary ? p.arr.withValues(alpha: .3) : p.gsh, blurRadius: 14, offset: const Offset(0, 6))],
+              ),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(e, style: TextStyle(fontSize: 15, color: primary ? Colors.white : p.fg)),
+                const SizedBox(width: 6),
+                Text(t, style: ts(15, w: FontWeight.w700, c: primary ? (p.red ? const Color(0xFF1A0000) : Colors.white) : p.fg)),
+              ]),
+            ),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 14),
+      Row(children: [
+        big('⌖', app.L('saveHere'), () => FavView.openAdd(context, here: true), primary: true),
+        const SizedBox(width: 8),
+        big('＋', app.L('addCoord'), () => FavView.openAdd(context)),
+      ]),
+      if (used.length > 1) ...[
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            _chip(p, app.L('catAll'), catFilt == 'all', () => setState(() => catFilt = 'all')),
+            for (final c in app.cats.where((c) => used.contains(c[0]))) _chip(p, '${c[1]} ${app.catName(c)}', catFilt == c[0], () => setState(() => catFilt = c[0])),
+          ]),
+        ),
+      ],
+      const SizedBox(height: 10),
+      Seg(
+        expand: true,
+        fontSize: 14,
+        items: [('near', app.L('sortNear')), ('new', app.L('sortNew'))],
+        value: app.cfg.sort,
+        onChanged: (v) {
+          app.cfg.sort = v;
+          app.saveCfg();
+        },
+      ),
+      const SizedBox(height: 10),
+      if (app.places.isEmpty)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 40), child: Text(app.L('empty'), textAlign: TextAlign.center, style: ts(15, c: p.dim, h: 1.8))),
+      for (final pl in list) ...[
+        Glass(
+          radius: 18,
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => FavView.openPlace(context, pl),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${app.catOf(pl.cat)[1]} ${pl.name}', style: ts(16, w: FontWeight.w700, c: p.fg)),
+                  Text(app.fmtLL(pl.lat, pl.lon), textDirection: TextDirection.ltr, style: ts(12.5, c: p.dim, num: true)),
+                  if (app.showAt(pl.at).isNotEmpty) Text(app.showAt(pl.at), style: ts(12, c: p.dim)),
+                  if (pos != null)
+                    Builder(builder: (_) {
+                      final f = app.fmtDist(distance(pos.lat, pos.lon, pl.lat, pl.lon));
+                      return Text('${f.$1} ${f.$2} · ${app.dirName(bearing(pos.lat, pos.lon, pl.lat, pl.lon))}', style: ts(12.5, w: FontWeight.w600, c: p.accent));
+                    }),
+                ]),
+              ),
+            ),
+            GestureDetector(
+              onTap: () {
+                app.cur = pl.id;
+                app.save();
+                Shell.tab.value = 'home';
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: p.red ? [p.arr, p.arr2] : const [arrowHi, arrow]),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(app.L('go'), style: ts(14, w: FontWeight.w700, c: p.red ? const Color(0xFF1A0000) : Colors.white)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: () => FavView.openPlace(context, pl),
+              child: Container(
+                width: 38,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: p.panel2, border: Border.all(color: p.line), borderRadius: BorderRadius.circular(12)),
+                child: Text('⋯', style: ts(18, w: FontWeight.w700, c: p.fg)),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+      ],
+    ]);
+  }
+
+  Widget _chip(P p, String t, bool on, VoidCallback tap) => Padding(
+        padding: const EdgeInsetsDirectional.only(end: 6),
+        child: GestureDetector(
+          onTap: tap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: on ? p.arr : p.panel,
+              border: Border.all(color: on ? p.arr : p.line),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text(t, style: ts(13, w: FontWeight.w600, c: on ? (p.red ? const Color(0xFF1A0000) : Colors.white) : p.fg)),
+          ),
+        ),
+      );
+}
+
+/// اختيار التصنيف (نفس buildCats)
+class CatPicker extends StatelessWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+  const CatPicker({super.key, required this.value, required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final p = pal(context);
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final c in app.cats)
+        GestureDetector(
+          onTap: () => onChanged(c[0]),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: value == c[0] ? p.arr.withValues(alpha: .14) : p.panel,
+              border: Border.all(color: value == c[0] ? p.arr : p.line),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text('${c[1]} ${app.catName(c)}', style: ts(13, w: value == c[0] ? FontWeight.w700 : FontWeight.w500, c: p.fg)),
+          ),
+        ),
+    ]);
+  }
+}

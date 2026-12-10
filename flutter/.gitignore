@@ -1,0 +1,9 @@
+assets/data/
+.dart_tool/
+build/
+android/
+ios/
+.metadata
+*.iml
+pubspec.lock
+shots/
