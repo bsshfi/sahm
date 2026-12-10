@@ -356,6 +356,15 @@ class App extends ChangeNotifier {
   Place? get target => cur == null ? null : places.where((p) => p.id == cur).firstOrNull;
 
   /* ---------- الوقت والتقويم ---------- */
+  String hijriYear(DateTime d) {
+    try {
+      final h = HijriCalendar.fromDate(d);
+      return '(${h.hMonth}) ${h.hYear}${en ? ' AH' : ' هـ'}';
+    } catch (_) {
+      return '';
+    }
+  }
+
   String hijriShort(DateTime d) {
     try {
       HijriCalendar.setLocal(en ? 'en' : 'ar');

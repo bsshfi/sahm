@@ -302,6 +302,7 @@ class _Header extends StatelessWidget {
       Row(children: [
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(app.hijriShort(now), style: ts(13, w: FontWeight.w700, c: p.red ? p.fg : Colors.white, h: 1.35)),
+          Text(app.hijriYear(now), style: ts(11, c: (p.red ? p.fg : Colors.white).withValues(alpha: .8), h: 1.3)),
         ]),
         const SizedBox(width: 8),
         Opacity(opacity: p.red ? .7 : 1, child: const MoonMini(size: 46)),
