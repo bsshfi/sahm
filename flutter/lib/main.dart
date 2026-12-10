@@ -230,7 +230,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarIconBrightness: p.dark ? Brightness.light : Brightness.dark,
     ));
-    final Widget view = switch (t) { 'fav' => const FavView(), 'qibla' => const HomeView(qibla: true), 'set' => const SettingsView(), _ => const HomeView() };
+    // الشاشات تتحدّث مع كل قراءة من الـ GPS والبوصلة (بدون const عشان تنبني من جديد)
+    final Widget view = t == 'set'
+        ? const SettingsView()
+        : ListenableBuilder(
+            listenable: sense,
+            // ignore: prefer_const_constructors
+            builder: (_, __) => switch (t) { 'fav' => FavView(), 'qibla' => HomeView(qibla: true), _ => HomeView() },
+          );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (did, _) async {
@@ -263,7 +270,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       _Header(tab: t),
                       const SizedBox(height: 12),
-                      const _Chips(),
+                      // ignore: prefer_const_constructors
+                      ListenableBuilder(listenable: sense, builder: (_, __) => _Chips()),
                       KeyedSubtree(key: ValueKey(t), child: view),
                     ]),
                   ),
