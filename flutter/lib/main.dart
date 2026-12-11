@@ -144,6 +144,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       await Future.delayed(const Duration(milliseconds: 3500));
     }
 
+    // ينتظر أول قراءة GPS عشان اللقطة الأولى تطلع كاملة
+    for (var k = 0; k < 40 && sense.pos == null; k++) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    await Future.delayed(const Duration(seconds: 2));
     if (app.places.isEmpty) {
       app.addPlace(app.en ? 'Home' : 'البيت', 24.75, 46.70, cat: 'home');
       app.addPlace(app.en ? 'Camp' : 'المخيم', 24.9, 46.4, cat: 'camp');
