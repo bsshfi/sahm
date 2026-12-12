@@ -1,0 +1,26 @@
+--------- beginning of main
+12-12 08:06:14.886  4673  4733 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-12 08:06:33.358  4673  4673 I flutter : SAHMSHOT home-light
+12-12 08:06:39.062  4673  4673 I flutter : SAHMSHOT home-light-2
+12-12 08:06:44.777  4673  4673 I flutter : SAHMSHOT fav-light
+12-12 08:06:50.487  4673  4673 I flutter : SAHMSHOT qibla-light
+12-12 08:06:56.302  4673  4673 I flutter : SAHMSHOT set-light
+12-12 08:07:02.004  4673  4673 I flutter : SAHMSHOT set-light-2
+12-12 08:07:07.715  4673  4673 I flutter : SAHMSHOT home-dark
+12-12 08:07:13.426  4673  4673 I flutter : SAHMSHOT fav-dark
+12-12 08:07:19.131  4673  4673 I flutter : SAHMSHOT qibla-dark
+12-12 08:07:24.837  4673  4673 I flutter : SAHMSHOT set-dark
+12-12 08:07:30.562  4673  4673 I flutter : SAHMSHOT home-red
+12-12 08:07:36.274  4673  4673 I flutter : SAHMSHOT nav-light
+12-12 08:07:42.979  4673  4673 I flutter : SAHMSHOT add
+12-12 08:07:48.709  4673  4673 I flutter : SAHMSHOT fav-folder
+12-12 08:07:54.439  4673  4673 I flutter : SAHMSHOT home-camp
+12-12 08:08:00.292  4673  4673 I flutter : SAHMSHOT sh-track
+12-12 08:08:06.528  4673  4673 I flutter : SAHMSHOT sh-area
+12-12 08:08:12.746  4673  4673 I flutter : SAHMSHOT sh-sos
+12-12 08:08:19.022  4673  4673 I flutter : SAHMSHOT sh-stars
+12-12 08:08:25.236  4673  4673 I flutter : SAHMSHOT sh-year
+12-12 08:08:31.440  4673  4673 I flutter : SAHMSHOT sh-moon
+12-12 08:08:37.647  4673  4673 I flutter : SAHMSHOT sh-camp
+12-12 08:08:43.903  4673  4673 I flutter : SAHMSHOT nav-star
+12-12 08:08:47.592  4673  4673 I flutter : SAHMSHOT done
