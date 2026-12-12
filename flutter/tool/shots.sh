@@ -17,7 +17,7 @@ adb emu geo fix 46.6753 24.7136 || true
 adb logcat -c
 adb shell am start -n com.wamdarc.sahm/.MainActivity
 seen=""
-for i in $(seq 1 240); do
+for i in $(seq 1 420); do
   sleep 1
   for n in $(adb logcat -d -s flutter | grep -o 'SAHMSHOT [a-z0-9_-]*' | awk '{print $2}'); do
     case " $seen " in *" $n "*) continue;; esac

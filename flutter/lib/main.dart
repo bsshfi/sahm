@@ -208,6 +208,46 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     await Future.delayed(const Duration(seconds: 1));
     if (mounted) FavView.openAdd(context);
     await shot('add');
+    // المرحلة الثانية: المجلد، المخيم، المسار، النوافذ
+    void close() {
+      if (mounted) Navigator.of(context).popUntil((r) => r is! ModalBottomSheetRoute);
+    }
+
+    close();
+    if (ex.folders.isEmpty) ex.addFolder(app.en ? 'Trips' : 'كشتات');
+    await shot('fav-folder');
+    final pos = sense.pos;
+    if (pos != null) {
+      ex.setPt('camp', LL(pos.lat + .004, pos.lon - .006, at: app.stamp()));
+      final t0 = DateTime.now().millisecondsSinceEpoch - 40 * 60000;
+      ex.trk = [for (var i = 0; i < 60; i++) LL(pos.lat + i * .00012, pos.lon + (i < 30 ? i : 60 - i) * .0001 + (i % 7) * .00002, t: t0 + i * 40000)];
+      ex.trkT0 = t0;
+      ex.trkT1 = t0 + 59 * 40000;
+      ex.area = [LL(pos.lat, pos.lon), LL(pos.lat + .0009, pos.lon + .0002), LL(pos.lat + .0011, pos.lon + .0013), LL(pos.lat + .0001, pos.lon + .0011)];
+      ex.ping();
+    }
+    Shell.tab.value = 'home';
+    await shot('home-camp');
+    for (final w in <(String, Future<void> Function(BuildContext))>[
+      ('track', Tools.track),
+      ('area', Tools.area),
+      ('sos', Tools.sos),
+      ('stars', Tools.stars),
+      ('year', Tools.year),
+      ('moon', Tools.moon),
+      ('camp', (c) => Tools.pt(c, 'camp')),
+    ]) {
+      if (!mounted) break;
+      w.$2(context);
+      await shot('sh-${w.$1}');
+      close();
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    app.cur = '__star:jadi';
+    app.save();
+    await shot('nav-star');
+    app.cur = null;
+    app.save();
     debugPrint('SAHMSHOT done');
   }
 

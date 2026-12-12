@@ -28,7 +28,7 @@ class _HomeViewState extends State<HomeView> {
   String? _lastTarget;
 
   Tgt? get _target {
-    if (widgeqibla) return Tgt(app.L('kaaba'), kaabaLat, kaabaLon);
+    if (widget.qibla) return Tgt(app.L('kaaba'), kaabaLat, kaabaLon);
     if (app.cur == '__trail') ex.trailStep();
     return ex.target();
   }
@@ -64,7 +64,7 @@ class _HomeViewState extends State<HomeView> {
       smoothB = null;
       arrived = false;
     }
-    return t == null ? _here(context) : _nav(context, t, widgeqibla);
+    return t == null ? _here(context) : _nav(context, t, widget.qibla);
   }
 
   /* ================= بدون وجهة: موقعك الحالي ================= */
@@ -339,7 +339,6 @@ class _HomeViewState extends State<HomeView> {
           ),
         ]),
       );
-  }
 
   Widget _cell(P p, String e, String v, String lbl) => Container(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
