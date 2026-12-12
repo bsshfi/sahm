@@ -525,11 +525,10 @@ class _HomeViewState extends State<HomeView> {
       const SizedBox(height: 10),
       Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
         if (star != null)
-          Text(starAlt == null ? '--' : '${starAlt.round()}', style: ts(72, w: FontWeight.w700, c: p.fg, h: 1, num: true))
+          Text(starAlt == null ? '--' : '${starAlt.round()}°', textDirection: TextDirection.ltr, style: ts(72, w: FontWeight.w700, c: p.fg, h: 1, num: true))
         else
         Text(f?.$1 ?? '--',
             style: ts(qibla ? 56 : (d != null && d < 50 && !qibla ? 86 : 72), w: FontWeight.w700, c: arrived ? p.good : p.fg, h: 1, num: true).copyWith(letterSpacing: -1)),
-        if (star != null && starAlt != null) Text('°', style: ts(30, w: FontWeight.w600, c: p.dim)),
         if (star == null && f != null) ...[const SizedBox(width: 6), Text(f.$2, style: ts(22, w: FontWeight.w600, c: p.dim))],
       ]),
       const SizedBox(height: 6),
