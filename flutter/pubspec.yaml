@@ -21,6 +21,7 @@ dependencies:
   flutter_compass: ^0.8.1
   sensors_plus: ">=6.0.0 <8.0.0"
   hijri: ^3.0.0
+  app_links: ">=6.3.0 <7.0.0"
   wakelock_plus: ">=1.2.0 <2.0.0"
 
 dev_dependencies:

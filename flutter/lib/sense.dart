@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import 'core.dart';
+import 'extra.dart';
 
 class Fix {
   final double lat, lon, acc;
@@ -77,6 +78,7 @@ class Sense extends ChangeNotifier {
     pos = Fix(p.latitude, p.longitude, p.accuracy, p.altitude == 0 && p.altitudeAccuracy == 0 ? null : p.altitude, p.speed < 0 ? null : p.speed,
         p.heading < 0 || p.speed < 0.5 ? null : p.heading, now);
     recent.add(pos!);
+    ex.onFix(pos!);
     while (recent.isNotEmpty && now - recent.first.t > 10000) {
       recent.removeAt(0);
     }
@@ -129,6 +131,7 @@ class Sense extends ChangeNotifier {
   /* ---------- الجودة ---------- */
   bool get stale => pos != null && DateTime.now().millisecondsSinceEpoch - pos!.t > 10000;
   double? get age => pos == null ? null : (DateTime.now().millisecondsSinceEpoch - pos!.t) / 1000;
+  double? get compAcc => _acc;
 
   /// (عدد الأعمدة، مفتاح النص، اللون: good|ok|bad|dim)
   (int, String, String) gpsQ() {

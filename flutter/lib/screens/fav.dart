@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core.dart';
+import '../extra.dart';
 import '../main.dart' show Shell;
 import '../sense.dart';
 import '../theme.dart';
@@ -139,7 +140,11 @@ class FavView extends StatefulWidget {
                   return;
                 }
                 final alt = avg != null && !edited ? avg.alt : null;
-                app.addPlace(name.text.trim(), cc.lat, cc.lon, at: at, alt: alt, cat: cat);
+                final np = app.addPlace(name.text.trim(), cc.lat, cc.lon, at: at, alt: alt, cat: cat);
+                if (Shell.tab.value == 'fav' && ex.openF != null) {
+                  np.f = ex.openF;
+                  app.save();
+                }
                 Navigator.pop(c);
                 if (Shell.tab.value != 'fav') Shell.tab.value = 'fav';
               }),
@@ -157,6 +162,7 @@ class FavView extends StatefulWidget {
   static Future<void> openPlace(BuildContext context, Place pl) async {
     final name = TextEditingController(text: pl.name);
     var cat = pl.cat ?? 'pin';
+    var fld = ex.folders.any((f) => f.id == pl.f) ? pl.f : null;
     var sure = false;
     Timer? sureT;
     await openSheet(context, (c) {
@@ -203,6 +209,18 @@ class FavView extends StatefulWidget {
           kv(app.L('altitude'), pl.alt != null ? '${pl.alt!.round()} m' : '--'),
           Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(app.L('catLbl'), style: ts(12.5, c: p.dim))),
           CatPicker(value: cat, onChanged: (v) => set(() => cat = v)),
+          Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(app.L('folderLbl'), style: ts(12.5, c: p.dim))),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            _pill(p, app.L('fNone'), fld == null, () => set(() => fld = null)),
+            for (final f in ex.folders) _pill(p, '📁 ${f.name}', fld == f.id, () => set(() => fld = f.id)),
+            _pill(p, '＋ ${app.L('fNew')}', false, () async {
+              final n = await folderAsk(c);
+              if (n == null) return;
+              final f = ex.addFolder(n);
+              set(() => fld = f.id);
+              if (c.mounted) toast(c, app.L('fSaved'));
+            }),
+          ]),
           const SizedBox(height: 14),
           Row(children: [
             btn(app.L('go'), () {
@@ -243,6 +261,7 @@ class FavView extends StatefulWidget {
                 final n = name.text.trim();
                 if (n.isNotEmpty) pl.name = n;
                 pl.cat = cat == 'pin' ? null : cat;
+                pl.f = fld;
                 app.save();
                 toast(c, app.L('renamed'));
                 Navigator.pop(c);
@@ -255,6 +274,110 @@ class FavView extends StatefulWidget {
       });
     });
     sureT?.cancel();
+  }
+
+  static Widget _pill(P p, String t, bool on, VoidCallback tap) => GestureDetector(
+        onTap: tap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(color: on ? p.arr : p.panel, border: Border.all(color: on ? p.arr : p.line), borderRadius: BorderRadius.circular(99)),
+          child: Text(t, style: ts(13, w: FontWeight.w600, c: on ? Colors.white : p.fg)),
+        ),
+      );
+
+  /// اسم المجلد (جديد أو تغيير اسم) — نفس folderAsk
+  static Future<String?> folderAsk(BuildContext context, {String val = '', String? skip}) {
+    final ctl = TextEditingController(text: val);
+    var err = '';
+    return openSheet<String>(context, (c) {
+      return StatefulBuilder(builder: (c, set) {
+        final p = pal(c);
+        void ok() {
+          final n = ctl.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+          if (n.isEmpty) return;
+          if (ex.folders.any((f) => f.id != skip && f.name == n)) {
+            set(() => err = app.L('fExists'));
+            return;
+          }
+          Navigator.pop(c, n);
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('📁', textAlign: TextAlign.center, style: TextStyle(fontSize: 44)),
+            Text(app.L(val.isEmpty ? 'fNew' : 'fRename'), textAlign: TextAlign.center, style: ts(20, w: FontWeight.w700, c: p.fg)),
+            Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(app.L('fNewQ'), style: ts(13, w: FontWeight.w600, c: p.dim))),
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              maxLength: 40,
+              onSubmitted: (_) => ok(),
+              style: ts(15, c: p.fg),
+              decoration: InputDecoration(
+                hintText: app.L('fNameEx'),
+                hintStyle: ts(14, c: p.faint),
+                counterText: '',
+                filled: true,
+                fillColor: p.panel,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.line)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: p.arr)),
+              ),
+            ),
+            if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err, style: ts(13, c: p.bad))),
+            LinkBtn(app.L('ok'), primary: true, onTap: ok),
+            LinkBtn(app.L('cancel'), inSheet: true, onTap: () => Navigator.pop(c)),
+          ]),
+        );
+      });
+    });
+  }
+
+  /// قائمة المجلد: تغيير الاسم أو حذفه
+  static Future<void> folderMenu(BuildContext context, Folder f) {
+    return openSheet(context, (c) {
+      final p = pal(c);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('📁', textAlign: TextAlign.center, style: TextStyle(fontSize: 44)),
+        Text(f.name, textAlign: TextAlign.center, style: ts(20, w: FontWeight.w700, c: p.fg)),
+        Text(app.L('fCount', [app.places.where((x) => x.f == f.id).length]), textAlign: TextAlign.center, style: ts(13, c: p.dim)),
+        LinkBtn('✏️ ${app.L('fRename')}', inSheet: true, onTap: () async {
+          Navigator.pop(c);
+          final n = await folderAsk(context, val: f.name, skip: f.id);
+          if (n == null) return;
+          f.name = n;
+          ex.saveFolders();
+        }),
+        LinkBtn('🗑️ ${app.L('fDel')}', inSheet: true, onTap: () async {
+          Navigator.pop(c);
+          final yes = await openSheet<bool>(context, (c2) {
+            final p2 = pal(c2);
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('🗑️', textAlign: TextAlign.center, style: TextStyle(fontSize: 44)),
+              Text(app.L('fDelQ'), textAlign: TextAlign.center, style: ts(20, w: FontWeight.w700, c: p2.fg)),
+              Padding(padding: const EdgeInsets.only(top: 6), child: Text(app.L('fDelNote'), textAlign: TextAlign.center, style: ts(14, c: p2.dim, h: 1.6))),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () => Navigator.pop(c2, true),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: p2.bad, borderRadius: BorderRadius.circular(18)),
+                  child: Text(app.L('fDel'), style: ts(15, w: FontWeight.w800, c: Colors.white)),
+                ),
+              ),
+              LinkBtn(app.L('cancel'), inSheet: true, onTap: () => Navigator.pop(c2)),
+            ]);
+          });
+          if (yes == true) {
+            ex.delFolder(f.id);
+            if (context.mounted) toast(context, app.L('fDeleted'));
+          }
+        }),
+        LinkBtn(app.L('close'), inSheet: true, onTap: () => Navigator.pop(c)),
+      ]);
+    });
   }
 
   /// مشاركة المكان كنص: يوصل بالرسائل بدون إنترنت، ويلصق مباشرة في «أضف إحداثيات»
@@ -272,7 +395,8 @@ class FavView extends StatefulWidget {
 }
 
 class _FavViewState extends State<FavView> {
-  String catFilt = 'all';
+  String get catFilt => ex.catFilt;
+  set catFilt(String v) => ex.catFilt = v;
 
   List<Place> _sorted() {
     final a = List<Place>.from(app.places);
@@ -292,7 +416,13 @@ class _FavViewState extends State<FavView> {
     final p = pal(context);
     final pos = sense.pos;
     final used = {for (final x in app.places) x.cat ?? 'pin'};
-    final list = _sorted().where((x) => catFilt == 'all' || (x.cat ?? 'pin') == catFilt).toList();
+    if (ex.openF != null && !ex.folders.any((f) => f.id == ex.openF)) ex.openF = null;
+    final openF = ex.openF;
+    final ok = {for (final f in ex.folders) f.id};
+    final list = _sorted()
+        .where((x) => catFilt == 'all' || (x.cat ?? 'pin') == catFilt)
+        .where((x) => openF != null ? x.f == openF : !(x.f != null && ok.contains(x.f)))
+        .toList();
     Widget big(String e, String t, VoidCallback on, {bool primary = false}) => Expanded(
           child: GestureDetector(
             onTap: on,
@@ -342,8 +472,80 @@ class _FavViewState extends State<FavView> {
         },
       ),
       const SizedBox(height: 10),
-      if (app.places.isEmpty)
+      if (openF != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: [
+            GestureDetector(
+              onTap: () => setState(() => ex.openF = null),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(color: p.panel, border: Border.all(color: p.line), borderRadius: BorderRadius.circular(12)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(app.en ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: p.fg),
+                  Text(app.L('fAll'), style: ts(13.5, w: FontWeight.w600, c: p.fg)),
+                ]),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text('📁 ${ex.fName(openF)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(16, w: FontWeight.w700, c: p.fg))),
+            GestureDetector(
+              onTap: () => FavView.folderMenu(context, ex.folders.firstWhere((f) => f.id == openF)),
+              child: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: p.panel2, border: Border.all(color: p.line), borderRadius: BorderRadius.circular(12)),
+                child: Text('⋯', style: ts(18, w: FontWeight.w700, c: p.fg)),
+              ),
+            ),
+          ]),
+        ),
+      if (openF == null) ...[
+        for (final f in ex.folders)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: GestureDetector(
+              onTap: () => setState(() => ex.openF = f.id),
+              child: Glass(
+                radius: 16,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                child: Row(children: [
+                  const Text('📁', style: TextStyle(fontSize: 22)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(f.name, style: ts(15, w: FontWeight.w700, c: p.fg)),
+                      Text(app.L('fCount', [app.places.where((x) => x.f == f.id).length]), style: ts(12, c: p.dim)),
+                    ]),
+                  ),
+                  Icon(app.en ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, size: 20, color: p.dim),
+                ]),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: GestureDetector(
+            onTap: () async {
+              final n = await FavView.folderAsk(context);
+              if (n == null) return;
+              ex.addFolder(n);
+              if (context.mounted) toast(context, app.L('fSaved'));
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(border: Border.all(color: p.line2), borderRadius: BorderRadius.circular(16)),
+              child: Text('＋ ${app.L('fNew')}', style: ts(14, w: FontWeight.w600, c: p.dim)),
+            ),
+          ),
+        ),
+      ],
+      if (app.places.isEmpty && openF == null)
         Padding(padding: const EdgeInsets.symmetric(vertical: 40), child: Text(app.L('empty'), textAlign: TextAlign.center, style: ts(15, c: p.dim, h: 1.8))),
+      if (openF != null && list.isEmpty)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(app.L('fEmpty'), textAlign: TextAlign.center, style: ts(14.5, c: p.dim, h: 1.8))),
       for (final pl in list) ...[
         Glass(
           radius: 18,

@@ -113,6 +113,7 @@ class App extends ChangeNotifier {
 
   String? getStr(String k) => _p.getString(k);
   void setStr(String k, String v) => _p.setString(k, v);
+  void remove(String k) => _p.remove(k);
 
   /* ---------- النصوص ---------- */
   bool get en => cfg.lang == 'en';

@@ -19,6 +19,16 @@ if 'permission.AD_ID' not in s:
 # روابط البريد والمتصفح (Android 11+)
 if '<queries>' in s and 'mailto' not in s:
     s = s.replace('<queries>', '<queries>\n        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="market"/></intent>', 1)
+# روابط سهم (https://sahm.wamdarc.com/#lat,lon~name) تفتح في التطبيق، ويستقبلها app_links بدل موجّه Flutter
+if 'sahm.wamdarc.com' not in s:
+    s = s.replace('</activity>', '''    <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="sahm.wamdarc.com"/>
+            </intent-filter>
+        </activity>''', 1)
 open(man, 'w', encoding='utf-8').write(s)
 
 shutil.copy(os.path.join(T, 'sahm-test.keystore'), os.path.join(A, 'app', 'sahm-test.keystore'))

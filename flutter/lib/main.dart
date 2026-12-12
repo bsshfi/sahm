@@ -1,6 +1,7 @@
 // سهم | SAHM — التطبيق الأصلي (Flutter): نفس فكرة وتصميم نسخة الويب sahm.wamdarc.com
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -13,6 +14,8 @@ import 'screens/fav.dart';
 import 'screens/home.dart';
 import 'screens/moon_mini.dart';
 import 'screens/settings.dart';
+import 'screens/tools.dart';
+import 'extra.dart';
 import 'sense.dart';
 import 'theme.dart';
 import 'wamd_stats.dart';
@@ -22,6 +25,7 @@ const demo = bool.fromEnvironment('DEMO');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await app.init();
+  ex.init();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // أزرار الجوال تحت (رجوع/الرئيسية/القائمة) مخفية، وشريط الساعة فوق ظاهر
   hideNavBar();
@@ -102,6 +106,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     Shell.tab.addListener(_onTab);
     sense.addListener(_onSense);
+    ex.addListener(_onEx);
+    Nav.goHome = () => Shell.tab.value = 'home';
+    _links();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await sense.start();
       _wake();
@@ -110,6 +117,29 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       Remote.check(context);
       if (demo) _demoTour();
     });
+  }
+
+  void _onEx() {
+    if (mounted) setState(() {});
+  }
+
+  // رابط سهم فتح التطبيق: نعرض «وصلك مكان» (نفس showLink)
+  StreamSubscription<Uri>? _linkSub;
+  Future<void> _links() async {
+    final al = AppLinks();
+    void open(Uri u) {
+      final l = app.parseLink(u.toString());
+      if (l == null || !mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Tools.link(context, LL(l.lat, l.lon, name: (l.name ?? '').isEmpty ? null : l.name));
+      });
+    }
+
+    try {
+      final first = await al.getInitialLink();
+      if (first != null) open(first);
+    } catch (_) {}
+    _linkSub = al.uriLinkStream.listen(open, onError: (_) {});
   }
 
   int _lastSec = -1;
@@ -199,6 +229,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     Shell.tab.removeListener(_onTab);
+    ex.removeListener(_onEx);
+    _linkSub?.cancel();
     sense.removeListener(_onSense);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -250,6 +282,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         if (t == 'home' && app.cur != null) {
           app.cur = null;
           app.save();
+          return;
+        }
+        if (t == 'fav' && ex.openF != null) {
+          ex.openF = null;
+          ex.ping();
           return;
         }
         if (t != 'home') {
@@ -312,14 +349,14 @@ class _Header extends StatelessWidget {
         Text(title, style: ts(12.5, w: FontWeight.w500, c: p.red ? p.dim : Colors.white.withValues(alpha: .92))),
       ]),
       const Spacer(),
-      Row(children: [
+      (Row(children: [
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(app.hijriShort(now), style: ts(13, w: FontWeight.w700, c: p.red ? p.fg : Colors.white, h: 1.35)),
           Text(app.hijriYear(now), style: ts(11, c: (p.red ? p.fg : Colors.white).withValues(alpha: .8), h: 1.3)),
         ]),
         const SizedBox(width: 8),
         Opacity(opacity: p.red ? .7 : 1, child: const MoonMini(size: 46)),
-      ]),
+      ])).wrapTap(() => Tools.moon(context)),
     ]);
   }
 }
@@ -432,4 +469,8 @@ int _navHidAt = 0;
 void hideNavBar() {
   _navHidAt = DateTime.now().millisecondsSinceEpoch;
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+}
+
+extension _Tap on Widget {
+  Widget wrapTap(VoidCallback f) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: f, child: this);
 }
